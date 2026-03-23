@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Principio de Arquímedes — Bounding Box Simulator</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --c: #00f5ff;
+  --g: #39ff14;
+  --o: #ff7b00;
+  --r: #ff2d55;
+  --y: #ffe600;
+  --bg: #04080f;
+  --b: rgba(0,245,255,0.18);
+  --mono: 'Share Tech Mono', monospace;
+  --head: 'Orbitron', sans-serif;
+}
+
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--c); font-family: var(--mono); }
+
+#app { display: flex; height: 100vh; flex-direction: column; }
+
+/* ── TOP BAR ── */
+#topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 7px 20px; border-bottom: 1px solid var(--b);
+  background: rgba(0,0,0,0.75); backdrop-filter: blur(14px);
+  flex-shrink: 0; z-index: 20;
+}
+#topbar h1 {
+  font-family: var(--head); font-size: 11px; letter-spacing: 4px;
+  color: var(--c); text-shadow: 0 0 20px var(--c);
+}
+.live-dot {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 9px; letter-spacing: 2px; color: var(--g);
+}
+.dot {
+  width: 7px; height: 7px; background: var(--g);
+  border-radius: 50%; box-shadow: 0 0 8px var(--g);
+  animation: blink 1.4s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+/* ── BODY ── */
+#body { display: flex; flex: 1; overflow: hidden; }
+
+/* ── CANVAS ── */
+#cv-wrap { flex: 1; position: relative; min-width: 0; }
+canvas { display: block; }
+
+/* HUD */
+#hud-tl {
+  position: absolute; top: 12px; left: 12px;
+  font-size: 9px; color: rgba(0,245,255,0.35);
+  line-height: 2; pointer-events: none;
+}
+#hud-br {
+  position: absolute; bottom: 10px; right: 10px;
+  font-size: 9px; color: rgba(0,245,255,0.3);
+  text-align: right; pointer-events: none; line-height: 1.7;
+}
+
+/* ── PANEL ── */
+#panel {
+  width: 285px; flex-shrink: 0;
+  background: rgba(2,6,14,0.88); border-left: 1px solid var(--b);
+  display: flex; flex-direction: column; overflow-y: auto;
+  backdrop-filter: blur(16px);
+}
+#panel::-webkit-scrollbar { width: 3px; }
+#panel::-webkit-scrollbar-thumb { background: var(--b); border-radius: 2px; }
+
+/* Status banner */
+#status {
+  font-family: var(--head); font-size: 10px; letter-spacing: 2px;
+  text-align: center; padding: 9px 14px;
+  border-bottom: 1px solid var(--b); transition: all 0.4s; flex-shrink: 0;
+}
+
+/* Sections */
+.sec { border-bottom: 1px solid rgba(0,245,255,0.08); padding: 13px 15px; }
+.sec-t {
+  font-family: var(--head); font-size: 8px; letter-spacing: 3px;
+  color: var(--g); margin-bottom: 12px; text-transform: uppercase;
+}
+
+/* Stat rows */
+.srow { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 10px; }
+.sl { color: rgba(0,245,255,0.5); }
+.sv { font-size: 12px; font-weight: bold; transition: color 0.2s; }
+.sv-c { color: var(--c); text-shadow: 0 0 8px var(--c); }
+.sv-g { color: var(--g); text-shadow: 0 0 8px var(--g); }
+.sv-o { color: var(--o); text-shadow: 0 0 8px var(--o); }
+.sv-r { color: var(--r); text-shadow: 0 0 8px var(--r); }
+
+/* Bars */
+.bwrap { margin-bottom: 9px; }
+.blabel { font-size: 9px; display: flex; justify-content: space-between; color: rgba(0,245,255,0.4); margin-bottom: 3px; }
+.btrack { height: 5px; background: rgba(255,255,255,0.04); border: 1px solid rgba(0,245,255,0.1); border-radius: 3px; overflow: hidden; }
+.bfill { height: 100%; border-radius: 3px; transition: width 0.22s ease; }
+.bc { background: linear-gradient(90deg, #005566, var(--c)); box-shadow: 0 0 5px var(--c); }
+.bg { background: linear-gradient(90deg, #004400, var(--g)); box-shadow: 0 0 5px var(--g); }
+.bo { background: linear-gradient(90deg, #4d2600, var(--o)); box-shadow: 0 0 5px var(--o); }
+
+/* Sliders */
+.ctrl { margin-bottom: 12px; }
+.clabel { font-size: 9px; color: rgba(0,245,255,0.5); margin-bottom: 5px; display: flex; justify-content: space-between; }
+input[type=range] {
+  -webkit-appearance: none; width: 100%; height: 3px;
+  background: rgba(255,255,255,0.07); border: 1px solid var(--b);
+  border-radius: 2px; outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 13px; height: 13px;
+  background: var(--c); border-radius: 50%;
+  box-shadow: 0 0 8px var(--c); cursor: pointer;
+}
+
+/* Buttons */
+.brow { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 4px; }
+.btn {
+  flex: 1; min-width: 55px; padding: 6px 4px;
+  font-family: var(--mono); font-size: 9px; letter-spacing: 1px;
+  background: transparent; border: 1px solid var(--b); color: var(--c);
+  cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+}
+.btn:hover { background: rgba(0,245,255,0.1); border-color: var(--c); box-shadow: 0 0 10px rgba(0,245,255,0.2); }
+.btn.on { background: rgba(0,245,255,0.15); border-color: var(--c); color: #fff; }
+.btn-o { border-color: rgba(255,123,0,0.45); color: var(--o); }
+.btn-o:hover { background: rgba(255,123,0,0.1); }
+.btn-g { border-color: rgba(57,255,20,0.35); color: var(--g); }
+.btn-g:hover { background: rgba(57,255,20,0.07); }
+.btn-r { border-color: rgba(255,45,85,0.4); color: var(--r); }
+.btn-r:hover { background: rgba(255,45,85,0.08); }
+
+/* Formula boxes */
+.fbox {
+  background: rgba(0,245,255,0.03); border: 1px solid rgba(0,245,255,0.14);
+  border-left: 3px solid var(--c); padding: 9px 11px;
+  font-size: 10px; line-height: 1.9; margin-bottom: 8px;
+}
+.fv { color: var(--o); }
+.fe { color: var(--g); font-size: 9px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <h1>⬡ ARQUÍMEDES · BOUNDING BOX PHYSICS ENGINE</h1>
+    <div class="live-dot"><div class="dot"></div>SIMULACIÓN EN VIVO</div>
+  </div>
+
+  <div id="body">
+
+    <!-- CANVAS 3D -->
+    <div id="cv-wrap">
+      <canvas id="c"></canvas>
+      <div id="hud-tl">
+        <div>DRAG → ROTAR CÁMARA</div>
+        <div>SCROLL → ZOOM</div>
+      </div>
+      <div id="hud-br">
+        <div>BBOX = caja AABB invisible</div>
+        <div>que envuelve cada objeto del juego</div>
+        <div style="margin-top:4px;color:rgba(0,245,255,0.2)">▲ naranja = flecha peso ↓</div>
+        <div style="color:rgba(57,255,20,0.4)">▲ verde = flecha empuje ↑</div>
+      </div>
+    </div>
+
+    <!-- PANEL DERECHO -->
+    <div id="panel">
+
+      <div id="status" style="background:rgba(57,255,20,.07);color:var(--g);border-color:var(--g);">
+        ▲ FLOTANDO — EMPUJE &gt; PESO
+      </div>
+
+      <!-- Fuerzas -->
+      <div class="sec">
+        <div class="sec-t">▸ Fuerzas en tiempo real</div>
+        <div class="srow"><span class="sl">Peso  W = ρ·V·g</span><span class="sv sv-o" id="sv-w">—</span></div>
+        <div class="srow"><span class="sl">Empuje  E = ρf·Vs·g</span><span class="sv sv-g" id="sv-e">—</span></div>
+        <div class="srow"><span class="sl">Fuerza Neta</span><span class="sv sv-c" id="sv-n">—</span></div>
+        <div class="srow"><span class="sl">Vol. sumergido Vs</span><span class="sv sv-c" id="sv-vs">—</span></div>
+        <div class="srow"><span class="sl">% sumergido</span><span class="sv sv-o" id="sv-pc">—</span></div>
+        <div class="srow"><span class="sl">Vel. vertical</span><span class="sv sv-c" id="sv-vy">—</span></div>
+      </div>
+
+      <!-- Barras -->
+      <div class="sec">
+        <div class="sec-t">▸ Comparativa de fuerzas</div>
+        <div class="bwrap">
+          <div class="blabel"><span>PESO ↓</span><span id="bl-w">0 N</span></div>
+          <div class="btrack"><div class="bfill bo" id="bar-w" style="width:0%"></div></div>
+        </div>
+        <div class="bwrap">
+          <div class="blabel"><span>EMPUJE ↑</span><span id="bl-e">0 N</span></div>
+          <div class="btrack"><div class="bfill bg" id="bar-e" style="width:0%"></div></div>
+        </div>
+        <div class="bwrap">
+          <div class="blabel"><span>% SUMERGIDO</span><span id="bl-s">0%</span></div>
+          <div class="btrack"><div class="bfill bc" id="bar-s" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- Objeto -->
+      <div class="sec">
+        <div class="sec-t">▸ Objeto — propiedades</div>
+        <div class="ctrl">
+          <div class="clabel"><span>Densidad objeto (kg/m³)</span><span id="lv-d">500</span></div>
+          <input type="range" id="sl-d" min="50" max="9000" value="500" step="50">
+        </div>
+        <div class="ctrl">
+          <div class="clabel"><span>Tamaño del lado (m)</span><span id="lv-s">1.00</span></div>
+          <input type="range" id="sl-s" min="0.3" max="2.5" value="1.0" step="0.05">
+        </div>
+        <div class="sec-t" style="margin-top:4px;">Materiales rápidos</div>
+        <div class="brow">
+          <button class="btn btn-g" onclick="setD(150)">Corcho</button>
+          <button class="btn btn-g" onclick="setD(500)">Madera</button>
+          <button class="btn" onclick="setD(900)">Hielo</button>
+          <button class="btn btn-o" onclick="setD(2700)">Alumin.</button>
+          <button class="btn btn-r" onclick="setD(7800)">Hierro</button>
+          <button class="btn btn-r" onclick="setD(11300)">Plomo</button>
+        </div>
+      </div>
+
+      <!-- Fluido -->
+      <div class="sec">
+        <div class="sec-t">▸ Fluido</div>
+        <div class="ctrl">
+          <div class="clabel"><span>Densidad fluido (kg/m³)</span><span id="lv-f">1000</span></div>
+          <input type="range" id="sl-f" min="400" max="2200" value="1000" step="10">
+        </div>
+        <div class="brow">
+          <button class="btn btn-o" onclick="setF(800,this)">Aceite</button>
+          <button class="btn on" onclick="setF(1000,this)">Agua</button>
+          <button class="btn" onclick="setF(1025,this)">Mar</button>
+          <button class="btn" onclick="setF(1240,this)">M.Muerto</button>
+          <button class="btn btn-o" onclick="setF(1700,this)">Barro</button>
+        </div>
+      </div>
+
+      <!-- Vista -->
+      <div class="sec">
+        <div class="sec-t">▸ Visualización</div>
+        <div class="brow">
+          <button class="btn on" id="btn-bb"    onclick="toggleBB()">BBOX ✓</button>
+          <button class="btn on" id="btn-arrow" onclick="toggleArr()">FLECHAS ✓</button>
+          <button class="btn on" id="btn-sub"   onclick="toggleSub()">VOL. ✓</button>
+          <button class="btn"    onclick="resetCam()">RESET CAM</button>
+        </div>
+      </div>
+
+      <!-- Fórmulas -->
+      <div class="sec">
+        <div class="sec-t">▸ Fórmulas clave</div>
+        <div class="fbox">
+          <span class="fv">E</span> = <span class="fv">ρ<sub>f</sub></span> · <span class="fv">V<sub>s</sub></span> · <span class="fv">g</span><br>
+          <span class="fe">↳ densidad_fluido × vol_sumergido × 9.81</span>
+        </div>
+        <div class="fbox">
+          Flota si <span class="fv">ρ<sub>obj</sub></span> &lt; <span class="fv">ρ<sub>fluido</sub></span><br>
+          <span class="fe">↳ objeto menos denso que el fluido</span>
+        </div>
+        <div class="fbox">
+          <span class="fv">V<sub>s</sub></span> via BBOX:<br>
+          <code style="font-size:9px;color:var(--c)">subH = min(top,agua) − max(bot,fondo)</code><br>
+          <span class="fv">Vs</span> = w · d · <span class="fv">subH</span><br>
+          <span class="fe">↳ intersección AABB ∩ fluido</span>
+        </div>
+      </div>
+
+    </div><!-- /panel -->
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ══════════════════════════════════════════════════════
+//  RENDERER + SCENE
+// ══════════════════════════════════════════════════════
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04080f);
+scene.fog = new THREE.FogExp2(0x04080f, 0.055);
+
+const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 120);
+camera.position.set(6, 5, 8);
+
+// ══════════════════════════════════════════════════════
+//  LIGHTS
+// ══════════════════════════════════════════════════════
+scene.add(new THREE.AmbientLight(0x0d2040, 2.2));
+const dl = new THREE.DirectionalLight(0x80e8ff, 1.5);
+dl.position.set(6, 10, 6); dl.castShadow = true; scene.add(dl);
+const pl1 = new THREE.PointLight(0xff7700, 1.0, 25); pl1.position.set(-4, 4, -4); scene.add(pl1);
+const pl2 = new THREE.PointLight(0x00ff88, 0.7, 20); pl2.position.set(4, 3, 4);  scene.add(pl2);
+
+// ══════════════════════════════════════════════════════
+//  TANK
+// ══════════════════════════════════════════════════════
+const TW = 6, TH = 6, TD = 6;
+const FLOOR_Y = -TH;
+const WATER_Y = 0;
+
+// Tanque wireframe
+const tankLines = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(TW, TH, TD)),
+  new THREE.LineBasicMaterial({ color: 0x003d55 })
+);
+tankLines.position.y = -TH / 2;
+scene.add(tankLines);
+
+// Piso
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(TW, TD),
+  new THREE.MeshStandardMaterial({ color: 0x001418, roughness: 1 })
+);
+floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR_Y; scene.add(floor);
+scene.add(new THREE.GridHelper(TW, 12, 0x001f2e, 0x000f18));
+scene.children[scene.children.length - 1].position.y = FLOOR_Y;
+
+// Cuerpo del agua
+const waterBodyMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(TW - 0.05, TH, TD - 0.05),
+  new THREE.MeshPhysicalMaterial({ color: 0x0044aa, transparent: true, opacity: 0.13, side: THREE.DoubleSide })
+);
+waterBodyMesh.position.y = -TH / 2; scene.add(waterBodyMesh);
+
+// Superficie del agua
+const surfMat = new THREE.MeshPhysicalMaterial({
+  color: 0x00ddff, transparent: true, opacity: 0.32,
+  roughness: 0.05, metalness: 0.4, side: THREE.DoubleSide
+});
+const surfMesh = new THREE.Mesh(new THREE.PlaneGeometry(TW - 0.05, TD - 0.05), surfMat);
+surfMesh.rotation.x = -Math.PI / 2; surfMesh.position.y = WATER_Y; scene.add(surfMesh);
+
+// Línea nivel del agua
+const wlLine = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(TW, 0.01, TD)),
+  new THREE.LineBasicMaterial({ color: 0x00ffff, transparent: true, opacity: 0.35 })
+);
+wlLine.position.y = WATER_Y; scene.add(wlLine);
+
+// ══════════════════════════════════════════════════════
+//  OBJETO (cubo)
+// ══════════════════════════════════════════════════════
+let objSize = 1.0;
+const objMat = new THREE.MeshPhysicalMaterial({
+  color: 0xff8800, roughness: 0.22, metalness: 0.15,
+  transparent: true, opacity: 0.88
+});
+
+let objMesh = new THREE.Mesh(new THREE.BoxGeometry(objSize, objSize, objSize), objMat);
+objMesh.castShadow = true; scene.add(objMesh);
+
+// Bounding Box visual (caja verde)
+let bbHelper = new THREE.BoxHelper(objMesh, 0x00ff88);
+scene.add(bbHelper);
+
+// Volumen sumergido (tinte azul/verde)
+const subMat = new THREE.MeshBasicMaterial({ color: 0x00ff55, transparent: true, opacity: 0.16, side: THREE.DoubleSide });
+let subMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), subMat);
+scene.add(subMesh);
+
+// Ejes
+const axesH = new THREE.AxesHelper(1.4);
+axesH.position.set(-TW/2 + 0.3, FLOOR_Y + 0.05, -TD/2 + 0.3);
+scene.add(axesH);
+
+// ══════════════════════════════════════════════════════
+//  FLECHAS DE FUERZA
+// ══════════════════════════════════════════════════════
+function mkArrow(color) {
+  return new THREE.ArrowHelper(
+    new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, color, 0.3, 0.22
+  );
+}
+let arrW = mkArrow(0xff4400); // peso ↓
+let arrE = mkArrow(0x39ff14); // empuje ↑
+scene.add(arrW); scene.add(arrE);
+
+// ══════════════════════════════════════════════════════
+//  ESTADO DE FÍSICA
+// ══════════════════════════════════════════════════════
+const G = 9.81;
+let rhoFluid = 1000, rhoObj = 500;
+let objY = 0, velY = 0;
+let showBB = true, showArr = true, showSub = true;
+
+// Calcula el volumen sumergido usando el Bounding Box (método AABB)
+function calcVolumenSumergido(yCenter) {
+  const top = yCenter + objSize / 2;  // techo del objeto
+  const bot = yCenter - objSize / 2;  // piso del objeto
+  const subTop = Math.min(top, WATER_Y);     // parte más alta bajo el agua
+  const subBot = Math.max(bot, FLOOR_Y);     // parte más baja (limitada por el fondo)
+  const subH = Math.max(0, subTop - subBot); // altura sumergida
+  return objSize * objSize * subH;           // área × altura = volumen
+}
+
+// Paso de física (integración de Euler con amortiguamiento)
+function physicsStep(dt) {
+  const V  = objSize ** 3;                     // volumen total
+  const Vs = calcVolumenSumergido(objY);        // volumen sumergido
+  const W  = rhoObj * V * G;                   // peso [N]
+  const E  = rhoFluid * Vs * G;               // empuje [N]
+  const a  = (E - W) / (rhoObj * V);           // aceleración neta [m/s²]
+
+  velY *= Math.exp(-3.8 * dt);                 // amortiguamiento viscoso
+  velY += a * dt;
+  objY += velY * dt;
+
+  // Límite inferior: fondo del tanque
+  const floorLimit = FLOOR_Y + objSize / 2;
+  if (objY < floorLimit) { objY = floorLimit; if (velY < 0) velY *= -0.04; }
+  // Límite superior
+  if (objY > 4 + objSize / 2) { objY = 4 + objSize / 2; velY = 0; }
+
+  return { W, E, Fnet: E - W, Vs, V, pct: (Vs / V) * 100 };
+}
+
+// ══════════════════════════════════════════════════════
+//  ACTUALIZAR ESCENA Y UI
+// ══════════════════════════════════════════════════════
+function updateScene(d) {
+  const s = objSize;
+
+  // Posición del objeto
+  objMesh.position.y = objY;
+  bbHelper.update();
+
+  // Volumen sumergido visual
+  const sTop = Math.min(objY + s/2, WATER_Y);
+  const sBot = Math.max(objY - s/2, FLOOR_Y);
+  const sh = Math.max(0, sTop - sBot);
+  subMesh.visible = showSub && sh > 0.005;
+  if (subMesh.visible) {
+    subMesh.scale.set(s * 0.99, sh, s * 0.99);
+    subMesh.position.set(0, (sTop + sBot) / 2, 0);
+  }
+
+  // Flechas de fuerza
+  arrW.visible = arrE.visible = showArr;
+  if (showArr) {
+    const sc = 0.00011;
+    arrW.position.set(s/2 + 0.45, objY, 0);
+    arrE.position.set(-s/2 - 0.45, objY, 0);
+    arrW.setDirection(new THREE.Vector3(0, -1, 0));
+    arrE.setDirection(new THREE.Vector3(0,  1, 0));
+    arrW.setLength(Math.max(0.05, Math.min(d.W * sc, 3.8)), 0.3, 0.22);
+    arrE.setLength(Math.max(0.05, Math.min(d.E * sc, 3.8)), 0.3, 0.22);
+  }
+
+  // Números en panel
+  const sign = d.Fnet >= 0 ? '+' : '';
+  set('sv-w',  d.W.toFixed(1) + ' N');
+  set('sv-e',  d.E.toFixed(1) + ' N');
+  set('sv-n',  sign + d.Fnet.toFixed(1) + ' N');
+  set('sv-vs', d.Vs.toFixed(3) + ' m³');
+  set('sv-pc', d.pct.toFixed(1) + '%');
+  set('sv-vy', velY.toFixed(3) + ' m/s');
+
+  const mx = Math.max(d.W, d.E, 1);
+  pct('bar-w', d.W / mx * 100); set('bl-w', d.W.toFixed(0) + ' N');
+  pct('bar-e', d.E / mx * 100); set('bl-e', d.E.toFixed(0) + ' N');
+  pct('bar-s', d.pct);          set('bl-s', d.pct.toFixed(0) + '%');
+
+  // Color fuerza neta
+  document.getElementById('sv-n').className =
+    'sv ' + (d.Fnet > 1 ? 'sv-g' : d.Fnet < -1 ? 'sv-r' : 'sv-c');
+
+  // Banner de estado
+  const st = document.getElementById('status');
+  const sinking = objY <= FLOOR_Y + s/2 + 0.08 && rhoObj > rhoFluid;
+  if (sinking) {
+    st.style.cssText = 'background:rgba(255,45,85,.1);color:var(--r);border-color:var(--r)';
+    st.textContent = '▼ HUNDIDO — PESO > EMPUJE';
+  } else if (d.pct > 97) {
+    st.style.cssText = 'background:rgba(0,200,255,.1);color:var(--c);border-color:var(--c)';
+    st.textContent = '◆ SUMERGIDO TOTAL';
+  } else {
+    st.style.cssText = 'background:rgba(57,255,20,.07);color:var(--g);border-color:var(--g)';
+    st.textContent = '▲ FLOTANDO — ' + d.pct.toFixed(0) + '% sumergido';
+  }
+}
+
+function set(id, v)  { document.getElementById(id).textContent = v; }
+function pct(id, v)  { document.getElementById(id).style.width = Math.min(100, Math.max(0, v)) + '%'; }
+
+// ══════════════════════════════════════════════════════
+//  CONTROLES DE CÁMARA (Orbit manual)
+// ══════════════════════════════════════════════════════
+let drag = false, lx = 0, ly = 0, theta = 0.68, phi = 0.52, rad = 13;
+
+canvas.addEventListener('mousedown', e => { drag = true; lx = e.clientX; ly = e.clientY; });
+window.addEventListener('mouseup',   () => drag = false);
+window.addEventListener('mousemove', e => {
+  if (!drag) return;
+  theta -= (e.clientX - lx) * 0.007;
+  phi = Math.max(0.08, Math.min(1.52, phi - (e.clientY - ly) * 0.007));
+  lx = e.clientX; ly = e.clientY;
+  camUpdate();
+});
+canvas.addEventListener('wheel', e => {
+  rad = Math.max(4, Math.min(22, rad + e.deltaY * 0.012));
+  camUpdate(); e.preventDefault();
+}, { passive: false });
+
+// Touch support
+canvas.addEventListener('touchstart', e => { drag=true; lx=e.touches[0].clientX; ly=e.touches[0].clientY; }, { passive: true });
+canvas.addEventListener('touchend',   () => drag=false, { passive: true });
+canvas.addEventListener('touchmove',  e => {
+  if (!drag) return;
+  const tx = e.touches[0].clientX, ty = e.touches[0].clientY;
+  theta -= (tx-lx)*0.007;
+  phi = Math.max(0.08, Math.min(1.52, phi-(ty-ly)*0.007));
+  lx=tx; ly=ty; camUpdate();
+}, { passive: true });
+
+function camUpdate() {
+  camera.position.set(
+    rad * Math.sin(theta) * Math.cos(phi),
+    rad * Math.sin(phi),
+    rad * Math.cos(theta) * Math.cos(phi)
+  );
+  camera.lookAt(0, -0.5, 0);
+}
+function resetCam() { theta=0.68; phi=0.52; rad=13; camUpdate(); }
+camUpdate();
+
+// ══════════════════════════════════════════════════════
+//  RESIZE
+// ══════════════════════════════════════════════════════
+function onResize() {
+  const wrap = document.getElementById('cv-wrap');
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// ══════════════════════════════════════════════════════
+//  MANEJADORES DE CONTROLES
+// ══════════════════════════════════════════════════════
+function rebuildObj() {
+  scene.remove(objMesh); scene.remove(bbHelper); scene.remove(subMesh);
+  objMesh  = new THREE.Mesh(new THREE.BoxGeometry(objSize, objSize, objSize), objMat);
+  objMesh.castShadow = true; scene.add(objMesh);
+  bbHelper = new THREE.BoxHelper(objMesh, 0x00ff88);
+  bbHelper.visible = showBB; scene.add(bbHelper);
+  subMesh  = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), subMat);
+  scene.add(subMesh);
+  velY = 0;
+}
+
+document.getElementById('sl-d').addEventListener('input', function () {
+  rhoObj = +this.value;
+  document.getElementById('lv-d').textContent = rhoObj;
+  refreshObjColor(); velY = 0;
+});
+document.getElementById('sl-s').addEventListener('input', function () {
+  objSize = +this.value;
+  document.getElementById('lv-s').textContent = parseFloat(objSize).toFixed(2);
+  rebuildObj();
+});
+document.getElementById('sl-f').addEventListener('input', function () {
+  rhoFluid = +this.value;
+  document.getElementById('lv-f').textContent = rhoFluid;
+  refreshWaterColor(); velY = 0;
+});
+
+function setD(v) {
+  rhoObj = v;
+  document.getElementById('sl-d').value = v;
+  document.getElementById('lv-d').textContent = v;
+  refreshObjColor(); velY = 0;
+}
+function setF(v, btn) {
+  rhoFluid = v;
+  document.getElementById('sl-f').value = v;
+  document.getElementById('lv-f').textContent = v;
+  refreshWaterColor(); velY = 0;
+  document.querySelectorAll('#panel .brow .btn').forEach(b => {
+    if (['Aceite','Agua','Mar','M.Muerto','Barro'].includes(b.textContent)) b.classList.remove('on');
+  });
+  btn.classList.add('on');
+}
+
+function refreshObjColor() {
+  const t = Math.min(1, (rhoObj - 50) / 8950);
+  objMat.color.setHSL(0.08 - t * 0.08, 1.0, 0.58 - t * 0.18);
+}
+function refreshWaterColor() {
+  const t = (rhoFluid - 400) / 1800;
+  waterBodyMesh.material.color.setHSL(0.6 - t * 0.1, 0.9, 0.2 + t * 0.15);
+}
+
+function toggleBB()  { showBB  = !showBB;  bbHelper.visible = showBB;  const b=document.getElementById('btn-bb');    b.textContent=showBB  ?'BBOX ✓':'BBOX ✗';    b.classList.toggle('on',showBB); }
+function toggleArr() { showArr = !showArr; const b=document.getElementById('btn-arrow'); b.textContent=showArr?'FLECHAS ✓':'FLECHAS ✗'; b.classList.toggle('on',showArr); }
+function toggleSub() { showSub = !showSub; const b=document.getElementById('btn-sub');   b.textContent=showSub?'VOL. ✓':'VOL. ✗';       b.classList.toggle('on',showSub); }
+
+// ══════════════════════════════════════════════════════
+//  LOOP DE ANIMACIÓN
+// ══════════════════════════════════════════════════════
+const clock = new THREE.Clock();
+let elapsed = 0;
+
+// Posición inicial de equilibrio
+const eqSubH = (rhoObj / rhoFluid) * objSize;
+objY = eqSubH >= objSize ? FLOOR_Y + objSize/2 : -eqSubH + objSize/2;
+refreshObjColor();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  const data = physicsStep(dt);
+  updateScene(data);
+
+  // Superficie del agua animada
+  surfMesh.position.y = WATER_Y + Math.sin(elapsed * 0.75) * 0.016;
+  surfMat.opacity = 0.28 + Math.sin(elapsed * 1.1) * 0.07;
+  // Luz pulsante
+  pl2.intensity = 0.5 + Math.sin(elapsed * 2.1) * 0.18;
+
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
